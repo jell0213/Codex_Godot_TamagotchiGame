@@ -7,6 +7,8 @@ signal stroke_pressed
 signal stroke_released
 signal close_requested
 signal explore_requested
+signal question_requested(question: String)
+signal question_focus_changed(active: bool)
 
 const INK := Color("404d43")
 const MUTED := Color("7b8375")
@@ -24,11 +26,15 @@ var hint: Label
 var interaction_panel: PanelContainer
 var pet_button: Button
 var greet_button: Button
+var question_input: LineEdit
+var answer_label: Label
 var action_button: Button
 var explore_button: Button
 var celebration_banner: Label
 var crosshair: Label
 var status_label: Label
+var footer_note: Label
+var footer_detail: Label
 var speech_label: Label
 var speech_seconds := 0.0
 var root: Control
@@ -120,12 +126,16 @@ func _build_meters() -> void:
 func _build_interactions() -> void:
     interaction_panel = _panel(PAPER)
     root.add_child(interaction_panel)
-    interaction_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-    _offset(interaction_panel, Vector2(-265, -230))
-    interaction_panel.custom_minimum_size = Vector2(530, 0)
+    interaction_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+    interaction_panel.offset_left = 38
+    interaction_panel.offset_right = 493
+    interaction_panel.offset_top = -64
+    interaction_panel.offset_bottom = -64
+    interaction_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+    interaction_panel.custom_minimum_size = Vector2(455, 0)
     var column := _column(interaction_panel, 20)
     column.add_child(_label("陪毛毛一下", 20, INK))
-    column.add_child(_label("按住撫摸／空白鍵；WASD 可移動。", 14, MUTED))
+    column.add_child(_label("按住撫摸或空白鍵。打字時暫停移動和撫摸。", 14, MUTED))
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", 10)
     column.add_child(row)
@@ -140,17 +150,54 @@ func _build_interactions() -> void:
     var close := _button("離開  E", Color("eee8d9"), INK)
     close.pressed.connect(func(): close_requested.emit())
     row.add_child(close)
+
+    column.add_child(HSeparator.new())
+    var questions := HBoxContainer.new()
+    questions.add_theme_constant_override("separation", 8)
+    column.add_child(questions)
+    for question: String in [PetDialogue.MOOD_QUESTION, PetDialogue.HAPPINESS_QUESTION, PetDialogue.CARE_QUESTION]:
+        var button := _button(question, Color("eee8d9"), INK)
+        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        button.pressed.connect(func(): question_requested.emit(question))
+        questions.add_child(button)
+
+    var input_row := HBoxContainer.new()
+    input_row.add_theme_constant_override("separation", 8)
+    column.add_child(input_row)
+    question_input = LineEdit.new()
+    question_input.placeholder_text = "輸入問題，例如：你叫什麼名字？"
+    question_input.max_length = 80
+    question_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    question_input.add_theme_color_override("font_color", INK)
+    question_input.add_theme_color_override("font_placeholder_color", MUTED)
+    question_input.add_theme_color_override("caret_color", INK)
+    var input_style := _style(Color.WHITE, 10)
+    input_style.content_margin_left = 12
+    input_style.content_margin_right = 12
+    question_input.add_theme_stylebox_override("normal", input_style)
+    question_input.text_submitted.connect(_submit_question)
+    question_input.focus_entered.connect(func(): question_focus_changed.emit(true))
+    question_input.focus_exited.connect(func(): question_focus_changed.emit(false))
+    input_row.add_child(question_input)
+    var ask_button := _button("送出", GREEN, Color.WHITE)
+    ask_button.pressed.connect(func(): _submit_question(question_input.text))
+    input_row.add_child(ask_button)
+
+    answer_label = _label("", 16, INK)
+    answer_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    column.add_child(answer_label)
+    answer_label.custom_minimum_size.y = answer_label.get_line_height() * 2
     interaction_panel.hide()
 
 func _build_footer() -> void:
-    var note := _label("陪伴，不趕時間。", 23, INK)
-    root.add_child(note)
-    note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-    _offset(note, Vector2(40, -135))
-    var detail := _label("撫摸的餘溫，會繼續累積快樂。\n看看罐子裡的液面吧。", 13, MUTED)
-    root.add_child(detail)
-    detail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-    _offset(detail, Vector2(40, -94))
+    footer_note = _label("陪伴，不趕時間。", 23, INK)
+    root.add_child(footer_note)
+    footer_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+    _offset(footer_note, Vector2(40, -135))
+    footer_detail = _label("撫摸的餘溫，會繼續累積快樂。\n看看罐子裡的液面吧。", 13, MUTED)
+    root.add_child(footer_detail)
+    footer_detail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+    _offset(footer_detail, Vector2(40, -94))
     hint = _label("向前走，靠近毛毛", 16, INK)
     root.add_child(hint)
     hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -184,22 +231,12 @@ func update_view(state: PetState, nearby: bool, menu_open: bool, stroking: bool,
     happiness_value.text = "%02d / 100" % roundi(state.happiness)
     rate_label.text = "持續累積  +%.1f 快樂 / 秒" % state.happiness_rate()
     celebration_banner.visible = state.celebrating
-    interaction_panel.visible = menu_open
     crosshair.visible = captured and not menu_open
     action_button.visible = nearby and not menu_open
     explore_button.visible = not captured and not menu_open
     pet_button.text = "好舒服呀…" if stroking else "按住撫摸"
     greet_button.disabled = state.celebrating
-    if state.celebrating:
-        mood_label.text = "開心到跳起來了！"
-    elif stroking:
-        mood_label.text = "瞇起眼睛，享受摸摸"
-    elif state.affection > 60.0:
-        mood_label.text = "好喜歡你，再陪我一下"
-    elif nearby:
-        mood_label.text = "牠正抬頭看著你"
-    else:
-        mood_label.text = "正在等你靠近"
+    mood_label.text = PetDialogue.reaction(state, stroking, nearby)
     hint.visible = not menu_open
     if nearby:
         hint.text = "毛毛就在你面前"
@@ -209,6 +246,25 @@ func update_view(state: PetState, nearby: bool, menu_open: bool, stroking: bool,
 func say(message: String) -> void:
     speech_label.text = message
     speech_seconds = 2.6
+
+func set_interaction_open(open: bool) -> void:
+    if not open:
+        question_input.release_focus()
+        question_input.clear()
+        answer_label.text = ""
+    interaction_panel.visible = open
+    footer_note.visible = not open
+    footer_detail.visible = not open
+
+func show_answer(message: String) -> void:
+    answer_label.text = "毛毛：%s" % message
+
+func _submit_question(text: String) -> void:
+    if text.strip_edges().replace("　", "").is_empty():
+        return
+    question_requested.emit(text)
+    question_input.clear()
+    question_input.release_focus()
 
 func _meter(parent: VBoxContainer, title: String, color: Color) -> Array:
     var row := HBoxContainer.new()

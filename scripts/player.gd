@@ -6,6 +6,7 @@ const MOUSE_SENSITIVITY := 0.0023
 var camera: Camera3D
 var controls_enabled := true
 var interaction_active := false
+var text_entry_active := false
 var focused := true
 var pitch := -0.15
 
@@ -39,7 +40,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
     var movement := Vector2.ZERO
-    if controls_enabled and focused and (interaction_active or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+    if controls_enabled and focused and not text_entry_active and (interaction_active or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
         movement = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
     var direction := transform.basis * Vector3(movement.x, 0.0, movement.y)
     velocity.x = direction.x * SPEED

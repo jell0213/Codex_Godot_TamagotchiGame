@@ -36,6 +36,12 @@ func _ready() -> void:
     hud.close_requested.connect(_close_interaction)
     hud.explore_requested.connect(_capture_mouse)
     hud.greeting_requested.connect(_greet)
+    hud.question_requested.connect(_answer_question)
+    hud.question_focus_changed.connect(func(active: bool):
+        player.text_entry_active = active
+        if active:
+            pointer_stroking = false
+    )
     hud.stroke_pressed.connect(func(): pointer_stroking = true)
     hud.stroke_released.connect(func(): pointer_stroking = false)
     pet.state.celebration_started.connect(func(): hud.say("毛毛：今天也是被愛著的一天。"))
@@ -57,7 +63,7 @@ func _process(delta: float) -> void:
         _close_interaction()
     greeting_cooldown = maxf(0.0, greeting_cooldown - delta)
     # Limit a resumed frame's simulation time; losing focus never pets the animal.
-    var stroking := focused and menu_open and nearby and (pointer_stroking or Input.is_physical_key_pressed(KEY_SPACE))
+    var stroking := focused and menu_open and nearby and not player.text_entry_active and (pointer_stroking or Input.is_physical_key_pressed(KEY_SPACE))
     if focused:
         pet.simulate(minf(delta, 0.1), stroking)
     hud.update_view(pet.state, nearby, menu_open, stroking, Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
@@ -77,8 +83,18 @@ func can_interact() -> bool:
     # The pet uses a footprint collider; the ray targets above it.
     return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
+func _input(event: InputEvent) -> void:
+    if not menu_open or not event is InputEventKey:
+        return
+    if event.physical_keycode == KEY_ESCAPE and event.pressed and not event.echo and player.text_entry_active:
+        hud.question_input.release_focus()
+        get_viewport().set_input_as_handled()
+    elif event.physical_keycode == KEY_SPACE and not player.text_entry_active:
+        # Petting polls Space directly. Keep it from also activating a focused menu button.
+        get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventKey and event.pressed and not event.echo:
+    if event is InputEventKey and event.pressed and not event.echo and not player.text_entry_active:
         if event.physical_keycode == KEY_E:
             if menu_open:
                 _close_interaction()
@@ -105,6 +121,9 @@ func _notification(what: int) -> void:
             player.focused = false
             player.controls_enabled = true
             player.interaction_active = false
+            player.text_entry_active = false
+        if is_instance_valid(hud):
+            hud.set_interaction_open(false)
     elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
         focused = true
         if is_instance_valid(player):
@@ -120,12 +139,14 @@ func _open_interaction() -> void:
     menu_open = true
     pointer_stroking = false
     player.interaction_active = true
+    hud.set_interaction_open(true)
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _close_interaction(capture: bool = true) -> void:
     menu_open = false
     pointer_stroking = false
     player.interaction_active = false
+    hud.set_interaction_open(false)
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 
 func _update_jar() -> void:
@@ -136,6 +157,10 @@ func _greet() -> void:
         pet.greet()
         hud.say("啾！毛毛搖搖身體，向你說你好。")
         greeting_cooldown = 1.5
+
+func _answer_question(question: String) -> void:
+    if focused and menu_open and can_interact():
+        hud.show_answer(PetDialogue.answer(question, pet.state, pet.is_stroking))
 
 func _build_room() -> void:
     var environment := WorldEnvironment.new()

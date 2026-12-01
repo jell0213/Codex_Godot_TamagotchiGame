@@ -14,6 +14,7 @@ func check(condition: bool, description: String) -> void:
 
 func _run() -> void:
     _test_meters()
+    _test_dialogue()
     await _test_scene()
     print("RESULT: %d checks, %d failures" % [checks, failures])
     quit(1 if failures else 0)
@@ -81,6 +82,22 @@ func _test_meters() -> void:
     check(absf(slow.affection - fast.affection) < 0.01, "affection is frame-rate independent")
     check(absf(slow.happiness - fast.happiness) < 0.1, "happiness is stable across frame rates")
 
+func _test_dialogue() -> void:
+    var state := PetState.new()
+    var calm := PetDialogue.answer(PetDialogue.MOOD_QUESTION, state, false)
+    check(calm == PetDialogue.reaction(state, false, true), "mood answer matches the current nearby reaction")
+    state.affection = 64.0
+    check(PetDialogue.answer("撫摸 度？", state, false).contains("64 / 100"), "affection answer reports the live meter")
+    check(PetDialogue.reaction(state, false, true).contains("好喜歡"), "high affection changes the passive reaction")
+    state.happiness = 78.0
+    check(PetDialogue.answer(PetDialogue.HAPPINESS_QUESTION, state, false).contains("78 / 100"), "happiness answer reports the live meter")
+    check(PetDialogue.reaction(state, false, true).contains("快要跳舞"), "high happiness changes the passive reaction")
+    check(PetDialogue.reaction(state, true, true).contains("好舒服"), "ongoing petting takes priority over meter-based reactions")
+    state.celebrating = true
+    check(PetDialogue.answer(PetDialogue.MOOD_QUESTION, state, true).contains("跳起來了"), "celebration takes priority over petting")
+    check(PetDialogue.answer("怎麼增加快樂度？", state, false) == PetDialogue.CARE_REPLY, "care question takes priority over meter lookup")
+    check(PetDialogue.answer("天氣如何？", state, false).contains("聽不懂"), "unsupported questions get guidance")
+
 func _test_scene() -> void:
     var room = load("res://scenes/main.tscn").instantiate()
     root.add_child(room)
@@ -115,6 +132,30 @@ func _test_scene() -> void:
     check(room.player.position.x < -0.15, "WASD moves during interaction with visible cursor")
     check(room.player.camera.global_rotation.is_equal_approx(orientation), "moving during interaction does not rotate view")
     room.player.position = Vector3(0, 0.02, 2.2)
+    await physics_frame
+    room.hud.question_input.grab_focus()
+    check(room.player.text_entry_active, "focusing question input switches to text entry")
+    room.player.set_physics_process(true)
+    Input.action_press("move_left")
+    for i in range(6):
+        await physics_frame
+    Input.action_release("move_left")
+    room.player.set_physics_process(false)
+    check(absf(room.player.position.x) < 0.01, "typing a movement key leaves the player in place")
+    var typed_e := InputEventKey.new()
+    typed_e.physical_keycode = KEY_E
+    typed_e.pressed = true
+    room._unhandled_input(typed_e)
+    check(room.menu_open, "typing the interaction key keeps the menu open")
+    room.hud.question_input.text_submitted.emit(" 　")
+    check(room.hud.answer_label.text.is_empty() and room.player.text_entry_active, "blank questions keep the text field open")
+    room.hud.question_input.text = "你叫什麼名字？"
+    room.hud.question_input.text_submitted.emit(room.hud.question_input.text)
+    check(room.hud.answer_label.text.contains("我叫毛毛"), "submitted text displays the pet's answer")
+    check(room.hud.question_input.text.is_empty() and not room.player.text_entry_active, "submission clears the field and restores movement")
+    check(room.pet.state.affection == 0.0 and room.pet.state.happiness == 0.0, "conversation leaves the meters unchanged")
+    room.hud.question_requested.emit(PetDialogue.HAPPINESS_QUESTION)
+    check(room.hud.answer_label.text.contains("0 / 100"), "a new question replaces the previous answer")
     room.hud.stroke_pressed.emit()
     room._process(0.1)
     check(room.pet.state.affection > 0.0 and room.pet.is_stroking, "holding interaction button pets animal")
@@ -147,6 +188,9 @@ func _test_scene() -> void:
     check(not room.can_interact(), "looking away disables interaction")
     room._process(0.1)
     check(not room.menu_open and not room.pointer_stroking and not room.player.interaction_active, "invalid interaction closes menu and releases stroke")
+    check(room.hud.answer_label.text.is_empty(), "leaving interaction clears the answer")
+    room.hud.question_requested.emit(PetDialogue.MOOD_QUESTION)
+    check(room.hud.answer_label.text.is_empty(), "questions outside interaction are ignored")
     room.player.rotation.y = 0.0
     var obstacle := StaticBody3D.new()
     var collision := CollisionShape3D.new()
