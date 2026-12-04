@@ -54,7 +54,7 @@ func _ready() -> void:
     nameplate.modulate = Color("657765")
     nameplate.outline_size = 0
     nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-    nameplate.position = Vector3(0, 2.1, 0)
+    nameplate.position = Vector3(0, 2.35 if pet.presentation is NativePetPresentation else 2.1, 0)
     add_child(nameplate)
 
 func _process(delta: float) -> void:
@@ -155,7 +155,7 @@ func _update_jar() -> void:
 func _greet() -> void:
     if menu_open and can_interact() and greeting_cooldown <= 0.0 and not pet.state.celebrating:
         pet.greet()
-        hud.say("啾！毛毛搖搖身體，向你說你好。")
+        hud.say("毛毛：你好，很高興見到你。")
         greeting_cooldown = 1.5
 
 func _answer_question(question: String) -> void:

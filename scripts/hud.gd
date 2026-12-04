@@ -87,7 +87,7 @@ func _build_header() -> void:
     var subtitle := _label("小日子  /  一起慢慢長大", 14, MUTED)
     root.add_child(subtitle)
     _offset(subtitle, Vector2(40, 77))
-    var room := _label("ROOM 01   /   晴日小屋\n3D 空間 × 2D 小夥伴", 14, MUTED)
+    var room := _label("ROOM 01   /   晴日小屋\n3D 空間 × 像素小夥伴", 14, MUTED)
     root.add_child(room)
     room.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
     _offset(room, Vector2(-290, 36))

@@ -25,8 +25,8 @@ static func answer(question: String, state: PetState, stroking: bool) -> String:
     if _contains_any(text, ["還好", "心情", "怎麼樣", "好不好"]):
         return reaction(state, stroking, true)
     if _contains_any(text, ["你好", "哈囉", "嗨"]):
-        return "啾！很高興見到你。"
-    return "啾？我還聽不懂這句。可以問我的心情、快樂度，或怎麼陪我。"
+        return "你好，很高興見到你。"
+    return "我還聽不懂這句。可以問我的心情、快樂度，或怎麼陪我。"
 
 static func reaction(state: PetState, stroking: bool, nearby: bool) -> String:
     if state.celebrating:

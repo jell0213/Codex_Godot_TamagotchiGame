@@ -15,41 +15,6 @@ static func ellipse(img: Image, center: Vector2, radius: Vector2, color: Color) 
 static func rect(img: Image, bounds: Rect2i, color: Color) -> void:
     img.fill_rect(bounds.intersection(Rect2i(0, 0, img.get_width(), img.get_height())), color)
 
-static func pet(expression: String = "idle") -> Texture2D:
-    var img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
-    img.fill(Color.TRANSPARENT)
-    # Feet, wings, warm egg-shaped body, soft belly, and sprout.
-    ellipse(img, Vector2(98, 223), Vector2(26, 12), Color("c77943"))
-    ellipse(img, Vector2(160, 223), Vector2(26, 12), Color("c77943"))
-    ellipse(img, Vector2(53, 158), Vector2(25, 39), Color("e2a44e"))
-    ellipse(img, Vector2(203, 158), Vector2(25, 39), Color("e2a44e"))
-    ellipse(img, Vector2(128, 137), Vector2(83, 93), Color("e9af58"))
-    ellipse(img, Vector2(128, 132), Vector2(78, 88), Color("f8cf78"))
-    ellipse(img, Vector2(119, 181), Vector2(55, 41), Color("ffe7ac"))
-    ellipse(img, Vector2(103, 71), Vector2(33, 16), Color("ffde95"))
-    ellipse(img, Vector2(128, 39), Vector2(4, 18), Color("568871"))
-    ellipse(img, Vector2(112, 28), Vector2(19, 10), Color("8da97b"))
-    ellipse(img, Vector2(141, 20), Vector2(18, 11), Color("668d6a"))
-    ellipse(img, Vector2(77, 151), Vector2(17, 10), Color("ed9b7c"))
-    ellipse(img, Vector2(179, 151), Vector2(17, 10), Color("ed9b7c"))
-    var ink := Color("584a40")
-    if expression == "happy" or expression == "pet":
-        for eye_x in [99.0, 157.0]:
-            ellipse(img, Vector2(eye_x, 130), Vector2(13, 10), ink)
-            ellipse(img, Vector2(eye_x, 135), Vector2(13, 10), Color("f8cf78"))
-    elif expression == "blink":
-        ellipse(img, Vector2(99, 132), Vector2(10, 3), ink)
-        ellipse(img, Vector2(157, 132), Vector2(10, 3), ink)
-    else:
-        for eye_x in [99.0, 157.0]:
-            ellipse(img, Vector2(eye_x, 130), Vector2(7, 11), ink)
-            ellipse(img, Vector2(eye_x - 2, 126), Vector2(2, 3), Color("fff9e7"))
-    ellipse(img, Vector2(128, 148), Vector2(10, 7), Color("d98342"))
-    if expression == "happy":
-        ellipse(img, Vector2(128, 162), Vector2(10, 8), ink)
-        ellipse(img, Vector2(128, 167), Vector2(6, 3), Color("efb19b"))
-    return ImageTexture.create_from_image(img)
-
 static func plant() -> Texture2D:
     var img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
     img.fill(Color.TRANSPARENT)

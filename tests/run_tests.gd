@@ -109,7 +109,14 @@ func _test_scene() -> void:
     check(room.hud.explore_button.get_global_rect().position.x > 0.0, "right anchored exploration button is on screen")
     check(room.hud.status_label.get_global_rect().position.y > 0.0, "bottom anchored controls are on screen")
     check(room.pet.presentation is NativePetPresentation, "native presenter loaded")
-    check(room.pet.presentation.sprite.billboard == BaseMaterial3D.BILLBOARD_ENABLED, "pet always billboards toward camera")
+    var model: MomoVoxelModel = room.pet.presentation.model
+    check(model.voxel_count > 4000, "the model is built from thousands of voxels")
+    check(model.get_child_count() == 6, "voxel parts are six batched meshes")
+    var indices := 0
+    for part: MeshInstance3D in model.get_children():
+        indices += part.mesh.surface_get_array_index_len(0)
+    check(indices > 0 and indices < model.voxel_count * 3, "surface meshing avoids per-voxel cube geometry")
+    check(absf(model.global_position.y) < 0.001, "standing model is grounded")
     check(not room.can_interact(), "cannot interact from starting distance")
     room._open_interaction()
     check(not room.menu_open, "remote menu request rejected")
@@ -158,7 +165,7 @@ func _test_scene() -> void:
     check(room.hud.answer_label.text.contains("0 / 100"), "a new question replaces the previous answer")
     room.hud.stroke_pressed.emit()
     room._process(0.1)
-    check(room.pet.state.affection > 0.0 and room.pet.is_stroking, "holding interaction button pets animal")
+    check(room.pet.state.affection > 0.0 and room.pet.is_stroking, "holding interaction button pets the companion")
     room.hud.stroke_released.emit()
     room._process(0.1)
     check(not room.pet.is_stroking, "releasing button stops petting")
@@ -168,6 +175,9 @@ func _test_scene() -> void:
     var affection: float = room.pet.state.affection
     room.hud.greeting_requested.emit()
     check(room.pet.presentation.greeting_remaining > 0.0, "greeting reaches presenter")
+    await process_frame
+    await process_frame
+    check(model.right_arm.rotation.z > 0.07, "greeting raises the voxel model's arm")
     check(room.pet.state.affection == affection, "greeting does not modify affection")
     room.pet.state.happiness = 99.99
     room.hud.stroke_pressed.emit()
